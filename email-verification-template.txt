@@ -1,0 +1,28 @@
+===============================================
+           InStyle Hub - Email Verification
+===============================================
+
+Welcome to InStyle Hub! 🎉
+
+Thank you for joining our fashion and lifestyle community. 
+To complete your registration and start exploring amazing products, 
+please verify your email address.
+
+VERIFY YOUR EMAIL:
+{{ .ConfirmationURL }}
+
+If the button above doesn't work, copy and paste the link into your browser.
+
+🔒 SECURITY NOTE:
+This verification link will expire in 24 hours for your security. 
+If you didn't create an account with InStyle Hub, please ignore this email.
+
+===============================================
+              InStyle Hub
+    Your trusted fashion and lifestyle marketplace
+===============================================
+
+© 2024 InStyle Hub. All rights reserved.
+This email was sent to you because you signed up for an account on InStyle Hub.
+
+===============================================

@@ -1,0 +1,48 @@
+// Resolve an absolute node path. Gradle daemons started from Android Studio / Cursor
+// do not inherit nvm from the shell, so `commandLine("node")` fails with
+// "Cannot run program node ... No such file or directory".
+ext.NODE_BINARY = {
+    def candidates = []
+    def add = { path ->
+        if (path) {
+            candidates.add(path.toString().trim())
+        }
+    }
+
+    add(System.getenv("NODE_BINARY"))
+
+    def propsFile = new File(rootDir, "local.properties")
+    if (propsFile.exists()) {
+        def props = new Properties()
+        propsFile.withInputStream { props.load(it) }
+        add(props.getProperty("NODE_BINARY"))
+    }
+
+    def home = System.getProperty("user.home")
+    def nvmAlias = new File("${home}/.nvm/alias/default")
+    if (nvmAlias.exists()) {
+        def alias = nvmAlias.text.trim()
+        def versionsDir = new File("${home}/.nvm/versions/node")
+        if (versionsDir.directory) {
+            def matches = (versionsDir.listFiles() ?: []).findAll { dir ->
+                dir.directory && (dir.name == "v${alias}" || dir.name.startsWith("v${alias}."))
+            }
+            if (matches) {
+                matches.sort { it.name }
+                add(new File(matches[-1], "bin/node").absolutePath)
+            }
+        }
+    }
+
+    add("/opt/homebrew/bin/node")
+    add("/usr/local/bin/node")
+
+    def found = candidates.find { new File(it).canExecute() }
+    if (!found) {
+        throw new GradleException(
+            "Could not find the node binary. Set NODE_BINARY in android/local.properties " +
+            "to the output of `which node`, then retry the Gradle sync."
+        )
+    }
+    return found
+}()

@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "74161150617",
+    "project_id": "instyle-e30b5",
+    "storage_bucket": "instyle-e30b5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:74161150617:android:3780a8ffa236608a25b608",
+        "android_client_info": {
+          "package_name": "com.instylehub"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPexdo771NnxkPIZ5YXTL7J6We_-eDOXY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:74161150617:android:41eb2b378202580c25b608",
+        "android_client_info": {
+          "package_name": "com.qahir.instylehub"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPexdo771NnxkPIZ5YXTL7J6We_-eDOXY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

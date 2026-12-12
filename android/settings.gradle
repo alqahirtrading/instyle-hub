@@ -1,0 +1,149 @@
+pluginManagement {
+  // IDE-launched Gradle daemons do not inherit nvm PATH. Resolve node the same
+  // way ios/.xcode.env.local does: NODE_BINARY in local.properties / env.
+  def nodeBinary = {
+    def candidates = []
+    def add = { path -> if (path) candidates.add(path.toString().trim()) }
+    add(System.getenv("NODE_BINARY"))
+    def propsFile = new File(rootDir, "local.properties")
+    if (propsFile.exists()) {
+      def props = new Properties()
+      propsFile.withInputStream { props.load(it) }
+      add(props.getProperty("NODE_BINARY"))
+    }
+    def home = System.getProperty("user.home")
+    def nvmAlias = new File("${home}/.nvm/alias/default")
+    if (nvmAlias.exists()) {
+      def alias = nvmAlias.text.trim()
+      def versionsDir = new File("${home}/.nvm/versions/node")
+      if (versionsDir.directory) {
+        def matches = (versionsDir.listFiles() ?: []).findAll { dir ->
+          dir.directory && (dir.name == "v${alias}" || dir.name.startsWith("v${alias}."))
+        }
+        if (matches) {
+          matches.sort { it.name }
+          add(new File(matches[-1], "bin/node").absolutePath)
+        }
+      }
+    }
+    add("/opt/homebrew/bin/node")
+    add("/usr/local/bin/node")
+    def found = candidates.find { new File(it).canExecute() }
+    if (!found) {
+      throw new GradleException(
+        "Could not find the node binary. Set NODE_BINARY in android/local.properties to the output of `which node`."
+      )
+    }
+    return found
+  }()
+
+  def nodeHome = new File(nodeBinary).parentFile
+  def shimDir = new File(rootDir, ".bin")
+  shimDir.mkdirs()
+  def shim = new File(shimDir, "node")
+  shim.text = "#!/bin/sh\nexec '${nodeBinary.replace("'", "'\\''")}' \"\$@\"\n"
+  shim.setExecutable(true, false)
+  def nodePath = "${shimDir.absolutePath}${File.pathSeparator}${nodeHome.absolutePath}${File.pathSeparator}${System.getenv('PATH') ?: '/usr/bin:/bin'}"
+
+  def reactNativeGradlePlugin = new File(
+    providers.exec {
+      workingDir(rootDir)
+      environment("PATH", nodePath)
+      commandLine(nodeBinary, "--print", "require.resolve('@react-native/gradle-plugin/package.json', { paths: [require.resolve('react-native/package.json')] })")
+    }.standardOutput.asText.get().trim()
+  ).getParentFile().absolutePath
+  includeBuild(reactNativeGradlePlugin)
+  
+  def expoPluginsPath = new File(
+    providers.exec {
+      workingDir(rootDir)
+      environment("PATH", nodePath)
+      commandLine(nodeBinary, "--print", "require.resolve('expo-modules-autolinking/package.json', { paths: [require.resolve('expo/package.json')] })")
+    }.standardOutput.asText.get().trim(),
+    "../android/expo-gradle-plugin"
+  ).absolutePath
+  includeBuild(expoPluginsPath)
+}
+
+plugins {
+  id("com.facebook.react.settings")
+  id("expo-autolinking-settings")
+}
+
+// Cursor / Android Studio start the daemon without nvm on PATH. Put our node
+// shim first so every later commandLine("node") in node_modules succeeds.
+def injectNodeOntoPath() {
+  def shimDir = new File(rootDir, ".bin")
+  def shim = new File(shimDir, "node")
+  if (!shim.canExecute()) {
+    throw new GradleException("Missing node shim at ${shim}. Set NODE_BINARY in android/local.properties.")
+  }
+  def nodePath = "${shimDir.absolutePath}${File.pathSeparator}${System.getenv('PATH') ?: '/usr/bin:/bin'}".toString()
+
+  try {
+    def pe = Class.forName("java.lang.ProcessEnvironment")
+    def variableClass = Class.forName('java.lang.ProcessEnvironment$Variable')
+    def valueClass = Class.forName('java.lang.ProcessEnvironment$Value')
+    def varValueOf = variableClass.getDeclaredMethod("valueOf", String.class)
+    def valValueOf = valueClass.getDeclaredMethod("valueOf", String.class)
+    varValueOf.setAccessible(true)
+    valValueOf.setAccessible(true)
+    def theEnvField = pe.getDeclaredField("theEnvironment")
+    theEnvField.setAccessible(true)
+    def theEnv = (Map) theEnvField.get(null)
+    theEnv.put(varValueOf.invoke(null, "PATH"), valValueOf.invoke(null, nodePath))
+  } catch (Exception ignored) {
+  }
+
+  try {
+    def loader = org.gradle.util.GradleVersion.class.classLoader
+    def nsClass = Class.forName("org.gradle.internal.nativeintegration.services.NativeServices", true, loader)
+    def registry = nsClass.getMethod("getInstance").invoke(null)
+    def peClass = Class.forName("org.gradle.internal.nativeintegration.ProcessEnvironment", true, loader)
+    def processEnv = registry.getClass().getMethod("get", java.lang.Class).invoke(registry, peClass)
+    peClass.getMethod("setEnvironmentVariable", java.lang.String, java.lang.String).invoke(processEnv, "PATH", nodePath)
+    def propsFile = new File(rootDir, "local.properties")
+    if (propsFile.exists()) {
+      def props = new Properties()
+      propsFile.withInputStream { props.load(it) }
+      def fromProps = props.getProperty("NODE_BINARY")
+      if (fromProps) {
+        peClass.getMethod("setEnvironmentVariable", java.lang.String, java.lang.String).invoke(processEnv, "NODE_BINARY", fromProps.toString())
+      }
+    }
+  } catch (Exception e) {
+    def cause = e
+    while (cause.cause != null && cause.cause != cause) {
+      cause = cause.cause
+    }
+    throw new GradleException(
+      "Could not put node on the Gradle daemon PATH (${e.class.simpleName}: ${e.message}; cause: ${cause.class.simpleName}: ${cause.message}). " +
+      "Fully quit Cursor and reopen from a terminal with `cursor .` so nvm is on PATH."
+    )
+  }
+}
+
+injectNodeOntoPath()
+
+extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
+  if (System.getenv('EXPO_USE_COMMUNITY_AUTOLINKING') == '1') {
+    ex.autolinkLibrariesFromCommand()
+  } else {
+    ex.autolinkLibrariesFromCommand(expoAutolinking.rnConfigCommand)
+  }
+}
+expoAutolinking.useExpoModules()
+
+rootProject.name = 'Instyle Hub'
+
+expoAutolinking.useExpoVersionCatalog()
+
+include ':app'
+includeBuild(expoAutolinking.reactNativeGradlePlugin)
+
+gradle.projectsLoaded {
+  def rnDir = new File(rootDir, "../node_modules/react-native").canonicalFile.absolutePath
+  gradle.rootProject.allprojects { project ->
+    project.ext.REACT_NATIVE_NODE_MODULES_DIR = rnDir
+  }
+}
